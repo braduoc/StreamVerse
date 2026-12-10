@@ -1,0 +1,54 @@
+@startuml C4-3-FlujoDinamico
+title StreamVerse — Flujo de datos crítico: inicio de reproducción (14 pasos)
+
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 160
+
+actor "Usuario" as U
+participant "API Gateway" as GW #B3D9FF
+participant "ms-reproduccion" as REP #B3D9FF
+participant "ElastiCache\n(Redis)" as CACHE #FFE0B3
+participant "ms-suscripciones" as SUB #B3D9FF
+participant "ms-catalogo" as CAT #B3D9FF
+participant "CloudFront / S3" as CDN #B3D9FF
+participant "EventBridge" as BUS #D9B3FF
+participant "ms-notificaciones" as NOT #B3D9FF
+participant "ms-recomendaciones" as REC #B3D9FF
+participant "ms-analitica" as ANA #B3D9FF
+
+U -> GW : 1. Solicita reproducir título (JWT)
+note right of GW #FFCCCC: **Seguridad:** valida JWT\n(Cognito) — IE7
+GW -> REP : 2. Reenvía solicitud autenticada
+
+REP -> CACHE : 3. Consulta estado de suscripción
+alt cache HIT (caso normal)
+    CACHE --> REP : 4a. Estado de suscripción (TTL)
+else cache MISS o expirado
+    REP -> SUB : 4b. Consulta estado (sync + Circuit Breaker)
+    note right of SUB #CCE5FF: **Monitoreo:** X-Ray traza\nesta llamada síncrona — IE8
+    SUB --> REP : 4c. Estado de suscripción
+    REP -> CACHE : 4d. Actualiza cache
+end
+
+REP -> CAT : 5. Valida metadata y derechos del título
+note right of CAT #FFFFCC: **Posible cuello de botella:**\nsi Catálogo se degrada, afecta\nel inicio de reproducción — IE8
+CAT --> REP : 6. Metadata OK
+
+REP -> CDN : 7. Genera URL firmada (tiempo limitado)
+note right of CDN #FFCCCC: **Seguridad:** URL firmada\ncon expiración — IE7
+CDN --> REP : 8. URL firmada
+REP --> GW : 9. URL firmada + metadata
+GW --> U : 10. Respuesta (< 2 s objetivo, RNF-05)
+
+U -> CDN : 11. Reproduce el stream directamente
+
+REP -> BUS : 12. Publica evento "progreso de reproducción"\n(async, no bloquea al usuario)
+note right of BUS #CCE5FF: **Monitoreo:** CloudWatch mide\nlag del bus de eventos — IE8
+
+BUS -> NOT : 13a. Fan-out: notificaciones
+BUS -> REC : 13b. Fan-out: recomendaciones
+BUS -> ANA : 13c. Fan-out: analítica (continue watching, audiencia)
+
+note over ANA, REC #CCE5FF: 14. **Punto de monitoreo:** CloudWatch +\nAthena permiten ver métricas de audiencia\nen tiempo casi real, sin bloquear el paso 1-11
+
+@enduml
