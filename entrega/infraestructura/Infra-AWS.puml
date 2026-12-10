@@ -1,0 +1,148 @@
+@startuml Infra-AWS
+!include <awslib14/AWSCommon>
+!include <awslib14/General/all>
+!include <awslib14/Compute/all>
+!include <awslib14/Containers/all>
+!include <awslib14/Database/all>
+!include <awslib14/Storage/all>
+!include <awslib14/ApplicationIntegration/all>
+!include <awslib14/NetworkingContentDelivery/all>
+!include <awslib14/SecurityIdentityCompliance/all>
+!include <awslib14/ManagementGovernance/all>
+!include <awslib14/DeveloperTools/all>
+!include <awslib14/Groups/all>
+
+title StreamVerse — Infraestructura AWS (región única, multi-AZ)
+skinparam defaultTextAlignment center
+skinparam roundCorner 8
+skinparam nodesep 35
+skinparam ranksep 50
+skinparam ArrowColor #37474F
+skinparam ArrowFontSize 11
+
+' ===================== Leyenda de color =====================
+' Flechas ROJAS  = puntos de SEGURIDAD (IE7): auth, autorización, cifrado, control de acceso
+' Flechas AZULES = puntos de MONITOREO (IE8): observabilidad
+' ==============================================================
+
+Users(usuarios, "Usuarios", "App móvil / Smart TV / Web")
+
+AWSCloudGroup(cloud, "AWS — us-east-1"){
+
+  rectangle "Edge global" as edge {
+    Route53(route53, "Route 53", "DNS")
+    CloudFront(cdn, "CloudFront", "CDN de video/música/estáticos")
+    WAF(waf, "AWS WAF", "Reglas de protección")
+    Shield(shield, "AWS Shield", "Anti-DDoS")
+  }
+
+  APIGateway(apigw, "API Gateway", "Entrada única REST")
+  Cognito(cognito, "Cognito", "Autenticación + JWT por perfil")
+
+  VPCGroup(vpc, "VPC StreamVerse (multi-AZ)"){
+    rectangle "Subredes privadas" as priv {
+      rectangle "ECS Fargate (Spring Boot 3)" as ecs {
+        CloudMap(cloudmap, "Cloud Map", "Service Registry")
+        Fargate(msUsu, "ms-usuarios", "")
+        Fargate(msCat, "ms-catalogo", "")
+        Fargate(msRep, "ms-reproduccion", "")
+        Fargate(msSus, "ms-suscripciones", "")
+      }
+      ElastiCache(redis, "ElastiCache Redis", "Cache-Aside: estado suscripción")
+    }
+  }
+
+  rectangle "Serverless (carga intermitente)" as serverless {
+    Lambda(lambdaRec, "ms-recomendaciones", "Lambda")
+    Lambda(lambdaNot, "ms-notificaciones", "Lambda")
+    Lambda(lambdaAna, "ms-analitica", "Lambda + Athena")
+  }
+
+  EventBridge(bus, "EventBridge", "Bus de eventos (fan-out)")
+  SimpleQueueService(sqs, "SQS + DLQ", "Eventos de progreso de reproducción")
+
+  rectangle "Datos (aislados por dominio)" as datos {
+    Aurora(auUsu, "Aurora Serverless", "BD Usuarios")
+    Aurora(auCat, "Aurora Serverless", "BD Catálogo")
+    DynamoDB(ddbRep, "DynamoDB", "Continue watching")
+    Aurora(auSus, "Aurora Serverless", "BD Suscripciones (sin PAN)")
+    SimpleStorageService(s3content, "S3", "Contenido original + data lake")
+  }
+
+  rectangle "Seguridad" as seg {
+    KeyManagementService(kms, "KMS", "Cifrado at-rest")
+    SecretsManager(secrets, "Secrets Manager", "Credenciales BD/pasarela")
+    IdentityandAccessManagement(iam, "IAM", "Permisos mínimos por tarea")
+  }
+
+  rectangle "Observabilidad" as obs {
+    CloudWatch(cw, "CloudWatch", "Métricas, logs, alarmas")
+    XRay(xray, "X-Ray", "Trazas del flujo crítico")
+    CloudTrail(ct, "CloudTrail", "Auditoría de APIs")
+  }
+}
+
+SimpleNotificationService(sns, "SNS", "Canal correo/push")
+node "Pasarela de pagos" as pay #LightGray
+node "SES / FCM" as extnotif #LightGray
+
+' ---------- Flujo normal ----------
+usuarios --> route53
+route53 --> cdn
+usuarios --> waf
+waf --> apigw
+shield .. waf
+
+apigw --> msUsu
+apigw --> msCat
+apigw --> msRep
+apigw --> msSus
+
+msRep --> msCat
+msRep --> redis
+redis --> msSus
+msRep --> cdn
+msRep --> sqs
+sqs --> bus
+msSus --> bus
+msCat --> bus
+bus --> lambdaRec
+bus --> lambdaNot
+bus --> lambdaAna
+
+msUsu --> auUsu
+msCat --> auCat
+msRep --> ddbRep
+msSus --> auSus
+lambdaAna --> s3content
+lambdaRec --> s3content
+cdn --> s3content
+
+msSus --> pay
+lambdaNot --> sns
+sns --> extnotif
+
+' ---------- Seguridad (rojo) — IE7 ----------
+apigw -[#CC0000,bold]-> cognito : autentica
+cognito -[#CC0000,bold]-> iam : autoriza por rol
+auUsu -[#CC0000,bold]-> kms : cifra at-rest
+auSus -[#CC0000,bold]-> kms : cifra at-rest
+ddbRep -[#CC0000,bold]-> kms : cifra at-rest
+s3content -[#CC0000,bold]-> kms : cifra at-rest
+msSus -[#CC0000,bold]-> secrets : credenciales pasarela
+msUsu -[#CC0000,bold]-> secrets : credenciales BD
+
+' ---------- Monitoreo (azul) — IE8 ----------
+msRep -[#0066CC,dashed]-> xray : traza checkout/reproducción
+apigw -[#0066CC,dashed]-> cw : métricas y alarmas
+bus -[#0066CC,dashed]-> cw : lag del bus (cuello de botella)
+apigw -[#0066CC,dashed]-> ct : auditoría
+
+' ---------- Leyenda visual ----------
+legend right
+  |= Color |= Significado |
+  |<back:#CC0000>   </back>| Puntos de **seguridad** (IE7): autenticación, autorización, cifrado, credenciales |
+  |<back:#0066CC>   </back>| Puntos de **monitoreo** (IE8): trazas, métricas, auditoría, cuello de botella |
+endlegend
+
+@enduml
