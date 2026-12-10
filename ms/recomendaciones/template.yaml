@@ -1,0 +1,30 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Recomendaciones — microservicio serverless del caso StreamVerse (EP01 JVY0101).
+  Disparado por EventBridge (ms-reproduccion).
+
+Resources:
+  RecomendacionesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: streamverse-recomendaciones
+      CodeUri: target/recomendaciones-svc.jar
+      Handler: cl.duoc.jv0101.streamverse.recomendaciones.RecomendacionHandler::handleRequest
+      Runtime: java21
+      MemorySize: 512
+      Timeout: 15
+      Architectures:
+        - x86_64
+      Events:
+        EventBridgeRule:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source:
+                - "streamverse.recomendaciones"
+
+Outputs:
+  FunctionArn:
+    Description: ARN de la función Recomendaciones
+    Value: !GetAtt RecomendacionesFunction.Arn

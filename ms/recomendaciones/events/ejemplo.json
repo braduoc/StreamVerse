@@ -1,0 +1,11 @@
+{
+  "detail-type": "ProgresoReproduccion",
+  "source": "streamverse.reproduccion",
+  "detail": {
+    "usuarioId": 1,
+    "contenidoId": 10,
+    "genero": "Ciencia ficción",
+    "progresoSegundos": 120,
+    "estado": "en_progreso"
+  }
+}

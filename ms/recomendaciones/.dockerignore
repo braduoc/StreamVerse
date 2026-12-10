@@ -1,0 +1,14 @@
+target/
+*.class
+.idea/
+.vscode/
+*.iml
+.git/
+.gitignore
+docs/
+README.md
+*.md
+Dockerfile
+docker-compose.yml
+template.yaml
+events/
