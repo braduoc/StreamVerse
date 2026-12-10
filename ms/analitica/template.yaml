@@ -1,0 +1,30 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Analitica — microservicio serverless del caso StreamVerse (EP01 JVY0101).
+  Disparado por EventBridge (ms-reproduccion).
+
+Resources:
+  AnaliticaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: streamverse-analitica
+      CodeUri: target/analitica-svc.jar
+      Handler: cl.duoc.jv0101.streamverse.analitica.AnaliticaHandler::handleRequest
+      Runtime: java21
+      MemorySize: 512
+      Timeout: 20
+      Architectures:
+        - x86_64
+      Events:
+        EventBridgeRule:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source:
+                - "streamverse.analitica"
+
+Outputs:
+  FunctionArn:
+    Description: ARN de la función Analitica
+    Value: !GetAtt AnaliticaFunction.Arn
