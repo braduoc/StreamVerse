@@ -1,0 +1,15 @@
+target/
+*.class
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Nunca subir secretos ni variables generadas por los scripts
+infra/.env.generated
+.env
+*.pem
+*.key
+
+# Artefactos locales
+*.log
