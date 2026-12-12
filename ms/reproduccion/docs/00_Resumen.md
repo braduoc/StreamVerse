@@ -21,8 +21,9 @@ Reproduccion es el servicio más crítico en rendimiento y disponibilidad: es el
 | Framework | Spring Boot 3.3 |
 | Lenguaje | Java 21 |
 | Build | Maven |
-| Persistencia (local/skeleton) | Spring Data JPA + H2 (in-memory) |
-| Persistencia (AWS, ver Infra-AWS.png) | DynamoDB (baja latencia, alta escala) — en este esqueleto se usa H2 por simplicidad local |
+| Persistencia local | PostgreSQL en Docker Compose; H2 al ejecutar `mvn spring-boot:run` |
+| Persistencia Railway | PostgreSQL, esquema `reproduccion` |
+| Eventos | RabbitMQ topic exchange `streamverse.events` |
 | Validación | Bean Validation (`jakarta.validation`) |
 | API/Docs | springdoc-openapi — Swagger UI + OpenAPI yaml + ReDoc |
 | Calidad | JaCoCo (cobertura de pruebas) |

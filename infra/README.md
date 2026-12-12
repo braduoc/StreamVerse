@@ -1,79 +1,72 @@
-# Infraestructura — clúster Docker Swarm y provisión cloud
+# Despliegue en Railway
 
-## Qué hay en esta carpeta
+Railway ejecuta los siete microservicios como servicios Docker independientes. La base local de desarrollo también está disponible con Docker Compose desde la raíz del repositorio.
 
-| Script | Para qué |
-|---|---|
-| `swarm-init-manager.sh` | Convierte un nodo en el **manager** del clúster Swarm |
-| `swarm-join-worker.sh` | Une un nodo como **worker** al clúster |
-| `deploy-stack.sh` | Despliega/actualiza `docker-compose.yml` como stack en Swarm |
-| `provision-cloud.sh` | Crea en AWS: la base de datos (RDS), la cola (SQS+DLQ), el bucket (S3) y los repositorios de imágenes (ECR) |
-| `teardown-cloud.sh` | Borra esos recursos cuando ya grabaron el video (**para no seguir pagando**) |
+## Recursos del proyecto
 
-## 1. Armar el clúster (2 nodos mínimo)
+Crea un proyecto Railway y agrega estos servicios:
 
-Necesitan **al menos 2 máquinas** con Docker instalado (dos instancias EC2 pequeñas sirven; también puede ser su notebook + una EC2, o dos EC2). No vale usar un solo nodo y llamarlo "clúster" — el docente pide ver réplicas repartidas en más de un nodo.
+| Servicio | Tipo | Configuración |
+|---|---|---|
+| `Postgres` | PostgreSQL | Base de datos compartida; cada microservicio usa un esquema propio |
+| `Redis` | Redis | Caché opcional para estado de suscripción |
+| `RabbitMQ` | Imagen `rabbitmq:3-management-alpine` | Broker de eventos; asigna un volumen persistente en `/var/lib/rabbitmq` y credenciales privadas |
+| `usuarios` | Servicio desde el repositorio | Root directory `ms/usuarios`, Dockerfile `Dockerfile` |
+| `catalogo` | Servicio desde el repositorio | Root directory `ms/catalogo`, Dockerfile `Dockerfile` |
+| `reproduccion` | Servicio desde el repositorio | Root directory `ms/reproduccion`, Dockerfile `Dockerfile` |
+| `suscripciones` | Servicio desde el repositorio | Root directory `ms/suscripciones`, Dockerfile `Dockerfile` |
+| `recomendaciones` | Servicio desde el repositorio | Root directory `ms/recomendaciones`, Dockerfile `Dockerfile` |
+| `notificaciones` | Servicio desde el repositorio | Root directory `ms/notificaciones`, Dockerfile `Dockerfile` |
+| `analitica` | Servicio desde el repositorio | Root directory `ms/analitica`, Dockerfile `Dockerfile` |
 
-**En el nodo que será manager:**
-```bash
-./infra/swarm-init-manager.sh
-```
-Esto imprime un comando `docker swarm join --token ...` — cópienlo completo.
+En cada servicio de aplicación configura las variables compartidas:
 
-**En el nodo que será worker**, peguen ese comando (o usen el script):
-```bash
-./infra/swarm-join-worker.sh <TOKEN> <IP_DEL_MANAGER>:2377
-```
-
-**Verificar desde el manager:**
-```bash
-docker node ls
-```
-Deben ver 2 filas: una `Leader` (manager) y una `Ready` (worker).
-
-## 2. Por qué la red no fuerza el driver en cada servicio
-
-El `docker-compose.yml` declara `streamverse-net` como `driver: overlay`. Esto **requiere que el daemon esté en modo Swarm** (paso 1 ya lo deja así). Una vez en modo Swarm, tanto `docker compose up` (para probar local, IE2) como `docker stack deploy` (para el clúster, IE3/IE7) funcionan con el mismo archivo, sin tener que mantener dos versiones del compose.
-
-## 3. Desplegar la aplicación
-
-Desde el **manager**, en la raíz del repo:
-```bash
-REGISTRY=<ECR_REGISTRY>/streamverse TAG=latest ./infra/deploy-stack.sh
+```text
+SPRING_DATASOURCE_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver
+SPRING_DATASOURCE_USERNAME=${{Postgres.PGUSER}}
+SPRING_DATASOURCE_PASSWORD=${{Postgres.PGPASSWORD}}
+SPRING_JPA_HIBERNATE_DDL_AUTO=update
 ```
 
-Revisar:
-```bash
-docker stack services streamverse
-docker service ps streamverse_reproduccion   # en qué nodo quedó cada réplica
-```
+Define `DB_SCHEMA` por servicio: `usuarios`, `catalogo`, `reproduccion`, `suscripciones`, `recomendaciones` o `analitica`. Las aplicaciones crean el esquema si no existe; no comparten tablas.
 
-## 4. Probar el escalado (IE8)
+En RabbitMQ define `RABBITMQ_DEFAULT_USER` y `RABBITMQ_DEFAULT_PASS` con credenciales seguras y configura `RABBITMQ_URL` en `reproduccion`, `suscripciones`, `recomendaciones`, `notificaciones` y `analitica` con la URL privada AMQP del broker. El broker usa el exchange `streamverse.events`; las colas de consumidores son durables y los mensajes con fallos se enrutan a sus DLQ.
 
-```bash
-docker service scale streamverse_reproduccion=5
-docker service ps streamverse_reproduccion      # ver las nuevas réplicas repartiéndose
-curl http://<IP_MANAGER>:8083/api/reproducciones  # confirmar que sigue respondiendo
+Configura un health check HTTP en `/health` para las siete aplicaciones. Railway provee `PORT`; no lo fijes a un número en el panel.
 
-docker service scale streamverse_reproduccion=1   # volver a bajar
-```
+## Despliegue manual
 
-## 5. Provisión cloud (IE5)
+Instala el CLI de Railway, autentícate y despliega desde la carpeta del servicio:
 
 ```bash
-export DB_PASSWORD="defina-una-clave-aqui"   # nunca la escriban en un archivo versionado
-export AWS_REGION=us-east-1
-./infra/provision-cloud.sh
+cd ms/usuarios
+railway up --service usuarios --environment production --project <PROJECT_ID> --ci
 ```
 
-Esto deja las variables generadas en `infra/.env.generated` (ese archivo **no se sube a GitHub**, está en `.gitignore`). El pipeline de CI/CD corre este mismo script automáticamente (ver `.github/workflows/ci-cd.yml`).
+Repite para cada carpeta y nombre de servicio. Los Dockerfiles compilan la aplicación y ejecutan el JAR empaquetado.
 
-Al terminar de grabar el video:
+## CI/CD con GitHub Actions
+
+En GitHub configura:
+
+- Secret `RAILWAY_TOKEN`: token de proyecto Railway con permiso de despliegue.
+- Variable `RAILWAY_PROJECT_ID`: ID del proyecto Railway.
+
+El workflow ejecuta pruebas para los siete servicios en cada push y pull request. En push a `main`, despliega cada uno en Railway. Los valores de base de datos y broker se mantienen como variables/secretos de Railway, no se copian al workflow.
+
+## Persistencia y servicios externos
+
+- PostgreSQL conserva los datos de los seis servicios con persistencia.
+- Redis está disponible para caché; el código actual no configura todavía lecturas/escrituras de caché.
+- RabbitMQ reemplaza el bus y las colas anteriores.
+- Railway Volumes pueden guardar archivos que requieran persistencia, pero no son una CDN. Para distribución global de video se necesita un proveedor CDN externo.
+- La autenticación federada, la pasarela de pago y el envío real de correo/push requieren proveedores externos; Railway aloja las aplicaciones, no reemplaza esos productos especializados.
+
+## Desarrollo local
+
 ```bash
-./infra/teardown-cloud.sh
+docker compose up --build
 ```
 
-## Notas de seguridad
-
-- Ninguna contraseña está escrita en este repositorio: `DB_PASSWORD` se pasa por variable de entorno, y en el pipeline vive como *secret* de GitHub Actions (`Settings → Secrets and variables → Actions`).
-- `infra/.env.generated` está en `.gitignore`: nunca se commitea porque contiene URLs de recursos de su cuenta de AWS.
+URLs locales: usuarios `:8081`, catálogo `:8082`, reproducción `:8083`, suscripciones `:8084`, recomendaciones `:8085`, notificaciones `:8086`, analítica `:8087`; RabbitMQ Management `:15672`.

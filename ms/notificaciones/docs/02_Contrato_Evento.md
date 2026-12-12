@@ -1,32 +1,15 @@
-# Notificaciones — Contrato del evento
+# Notificaciones — Contrato de evento
 
-## Evento de entrada (desde EventBridge)
-
-```json
-{
-  "detail-type": "SuscripcionActivada",
-  "source": "streamverse.suscripciones",
-  "detail": {
-    "tipo": "SUSCRIPCION_ACTIVADA",
-    "usuarioId": 1,
-    "canal": "EMAIL",
-    "asunto": "Tu suscripción está activa",
-    "mensaje": "Ya puedes disfrutar todo el catálogo."
-  }
-}
-```
-
-## Resultado de la invocación (uso interno / pruebas)
+Consume mensajes JSON publicados por `ms-suscripciones` en RabbitMQ, routing key `suscripciones.activada`.
 
 ```json
 {
-  "status": "ok",
+  "tipo": "SUSCRIPCION_ACTIVADA",
   "usuarioId": 1,
-  "tipo": "SUSCRIPCION_ACTIVADA"
+  "canal": "EMAIL",
+  "asunto": "Tu suscripción está activa",
+  "mensaje": "Ya puedes disfrutar todo el catálogo."
 }
 ```
 
-## Notas
-
-- En producción, EventBridge invoca la función de forma **asíncrona**; el valor de retorno no es consumido por nadie, pero se mantiene para poder probar la función de forma aislada (unit test / invocación manual con `sam local invoke`).
-- Los errores deben lanzar una excepción para que EventBridge/Lambda apliquen la política de reintentos configurada (no se deben "tragar" errores silenciosamente).
+`usuarioId` es obligatorio. `tipo` admite `ESTRENO`, `SUSCRIPCION_ACTIVADA` y `SUSCRIPCION_CANCELADA`. Los eventos fallidos tras tres intentos se conservan en `streamverse.notificaciones.suscripciones.dlq`.

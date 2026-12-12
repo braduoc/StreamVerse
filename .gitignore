@@ -5,8 +5,7 @@ target/
 *.iml
 .DS_Store
 
-# Nunca subir secretos ni variables generadas por los scripts
-infra/.env.generated
+# Nunca subir secretos locales
 .env
 *.pem
 *.key

@@ -36,12 +36,17 @@ docker compose up --build
 PORT=9090 docker compose up --build   # cambiar puerto host
 ```
 
-## Despliegue en AWS (ver entrega/infraestructura/Infra-AWS.png)
+## Despliegue en Railway
 
-En producción este servicio corre en **ECS Fargate**, se descubre vía **Cloud Map** (Service Registry), y persiste en **DynamoDB (baja latencia, alta escala) — en este esqueleto se usa H2 por simplicidad local** en vez de H2. El API Gateway enruta las peticiones autenticadas (Cognito/JWT) hacia este servicio.
+Configura un servicio Railway con root directory `ms/reproduccion` y el Dockerfile del módulo. Enlázalo a PostgreSQL (`DB_SCHEMA=reproduccion`) y a RabbitMQ (`RABBITMQ_URL`); asigna también `SPRING_JPA_HIBERNATE_DDL_AUTO=update` y las variables `SPRING_DATASOURCE_*`. Consulta `infra/README.md` para los valores compartidos.
+
+El servicio expone `/health`. Actualmente Redis está disponible como recurso del proyecto, pero el código aún no implementa la caché. Los eventos de progreso se publican en RabbitMQ.
 
 ## Variables de entorno
 
 | Variable | Defecto | Descripción |
 |----------|---------|-------------|
-| `PORT` | `8080` | Puerto del servidor y mapeo del contenedor |
+| `PORT` | `8080` | Puerto del servidor |
+| `SPRING_DATASOURCE_URL` | H2 en memoria | URL JDBC de PostgreSQL en Railway |
+| `DB_SCHEMA` | `reproduccion` | Esquema aislado del servicio |
+| `RABBITMQ_URL` | AMQP local | URL del broker |

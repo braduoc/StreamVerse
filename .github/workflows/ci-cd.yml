@@ -1,8 +1,5 @@
 name: StreamVerse CI/CD
 
-# Dispara en cada push/PR a main o develop, y tambien manualmente
-# (workflow_dispatch) para poder mostrar en el video una ejecucion a
-# demanda sin tener que hacer un commit nuevo.
 on:
   push:
     branches: [main, develop]
@@ -10,17 +7,7 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
-env:
-  AWS_REGION: ${{ secrets.AWS_REGION }}
-  ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}   # ej: 123456789012.dkr.ecr.us-east-1.amazonaws.com
-
 jobs:
-
-  # -------------------------------------------------------------------
-  # ETAPA 1: build + test + package (IE9) de los 7 microservicios.
-  # matrix.service recorre las 7 carpetas sin repetir el mismo bloque
-  # de pasos 7 veces.
-  # -------------------------------------------------------------------
   build-and-test:
     name: Build & Test (${{ matrix.service }})
     runs-on: ubuntu-latest
@@ -29,225 +16,39 @@ jobs:
       matrix:
         service: [usuarios, catalogo, reproduccion, suscripciones, recomendaciones, notificaciones, analitica]
     steps:
-      - name: Checkout del repo
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configurar JDK 21
+      - name: Configure JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
 
-      - name: mvn clean verify (compila, testea y empaqueta)
+      - name: Build and test
         working-directory: ms/${{ matrix.service }}
         run: mvn -B clean verify
 
-      - name: Publicar el .jar como artefacto del workflow
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.service }}-jar
-          path: ms/${{ matrix.service }}/target/*.jar
-          retention-days: 5
-
-  # -------------------------------------------------------------------
-  # ETAPA 2: construir y publicar imagenes Docker en Amazon ECR.
-  # Solo para los 4 microservicios Spring Boot (los que corren en
-  # contenedores); las 3 funciones Lambda se despliegan directo como
-  # .jar via SAM en el job deploy-faas.
-  # Solo corre en push a main (no en cada PR) para no gastar cuota de ECR.
-  # -------------------------------------------------------------------
-  docker-build-push:
-    name: Docker build & push (${{ matrix.service }})
+  deploy-railway:
+    name: Deploy ${{ matrix.service }} to Railway
     needs: build-and-test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        service: [usuarios, catalogo, reproduccion, suscripciones]
+        service: [usuarios, catalogo, reproduccion, suscripciones, recomendaciones, notificaciones, analitica]
     steps:
-      - name: Checkout del repo
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configurar credenciales AWS
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli
 
-      - name: Login en Amazon ECR
-        id: ecr-login
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build de la imagen (usa el Dockerfile multi-stage del servicio)
+      - name: Deploy service
         working-directory: ms/${{ matrix.service }}
-        run: |
-          docker build \
-            -t $ECR_REGISTRY/streamverse-${{ matrix.service }}:${{ github.sha }} \
-            -t $ECR_REGISTRY/streamverse-${{ matrix.service }}:latest \
-            .
-
-      - name: "Push a ECR (dos tags: sha y latest, para trazabilidad)"
-        run: |
-          docker push $ECR_REGISTRY/streamverse-${{ matrix.service }}:${{ github.sha }}
-          docker push $ECR_REGISTRY/streamverse-${{ matrix.service }}:latest
-
-  # -------------------------------------------------------------------
-  # ETAPA 3: configurar/validar los servicios cloud que usa el sistema
-  # (RDS, SQS + DLQ, S3, repos ECR). Reutiliza infra/provision-cloud.sh,
-  # que es idempotente: si el recurso ya existe, lo detecta y sigue.
-  # Esta etapa representa IE14 (configuracion de servicios en la nube
-  # dentro del pipeline).
-  # -------------------------------------------------------------------
-  provision-cloud:
-    name: Provisionar servicios cloud
-    needs: build-and-test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout del repo
-        uses: actions/checkout@v4
-
-      - name: Configurar credenciales AWS
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Ejecutar provision-cloud.sh (RDS, SQS+DLQ, S3, ECR)
-        working-directory: infra
         env:
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-        run: |
-          chmod +x provision-cloud.sh
-          ./provision-cloud.sh
-
-      - name: Publicar variables generadas (SQS_QUEUE_URL, RDS endpoint, etc.)
-        uses: actions/upload-artifact@v4
-        with:
-          name: infra-env-generated
-          path: infra/.env.generated
-          retention-days: 5
-
-  # -------------------------------------------------------------------
-  # ETAPA 4: desplegar los 4 microservicios Spring Boot en el cluster
-  # Docker Swarm (manager + workers ya creados a mano con
-  # infra/swarm-init-manager.sh / swarm-join-worker.sh). Este job se
-  # conecta por SSH al nodo manager y vuelve a desplegar el stack con
-  # las imagenes recien publicadas -> demuestra IE13 e IE15.
-  # -------------------------------------------------------------------
-  deploy-swarm:
-    name: Deploy a Docker Swarm
-    needs: docker-build-push
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout del repo
-        uses: actions/checkout@v4
-
-      - name: Copiar docker-compose.yml al nodo manager
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SWARM_MANAGER_HOST }}
-          username: ${{ secrets.SWARM_SSH_USER }}
-          key: ${{ secrets.SWARM_SSH_PRIVATE_KEY }}
-          source: "docker-compose.yml"
-          target: "~/streamverse"
-
-      - name: docker stack deploy (actualiza el stack con las nuevas imagenes)
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SWARM_MANAGER_HOST }}
-          username: ${{ secrets.SWARM_SSH_USER }}
-          key: ${{ secrets.SWARM_SSH_PRIVATE_KEY }}
-          script: |
-            cd ~/streamverse
-            docker stack deploy -c docker-compose.yml streamverse --with-registry-auth
-            docker service ls
-
-  # -------------------------------------------------------------------
-  # ETAPA 5: desplegar las 3 funciones FaaS (recomendaciones,
-  # notificaciones, analitica) con AWS SAM. notificaciones-svc necesita
-  # el ARN de la cola SQS (lo toma del artefacto infra-env-generated).
-  # -------------------------------------------------------------------
-  deploy-faas:
-    name: Deploy funciones Lambda (${{ matrix.service }})
-    needs: provision-cloud
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        service: [recomendaciones, notificaciones, analitica]
-    steps:
-      - name: Checkout del repo
-        uses: actions/checkout@v4
-
-      - name: Configurar JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-
-      - name: Configurar credenciales AWS
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Instalar AWS SAM CLI
-        uses: aws-actions/setup-sam@v2
-
-      - name: Empaquetar el .jar (incluye dependencias, maven-shade-plugin)
-        working-directory: ms/${{ matrix.service }}
-        run: mvn -B clean package -DskipTests
-
-      - name: Descargar variables de infraestructura (ARN de la cola SQS)
-        if: matrix.service == 'notificaciones'
-        uses: actions/download-artifact@v4
-        with:
-          name: infra-env-generated
-          path: infra
-
-      - name: Leer SQS_QUEUE_ARN generado por provision-cloud.sh
-        if: matrix.service == 'notificaciones'
-        id: sqs
-        run: |
-          # provision-cloud.sh deja la URL (no el ARN) en .env.generated;
-          # el ARN de una cola estandar se deriva con el mismo nombre.
-          source infra/.env.generated
-          QUEUE_NAME=$(basename "$SQS_QUEUE_URL")
-          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          echo "arn=arn:aws:sqs:${AWS_REGION}:${ACCOUNT_ID}:${QUEUE_NAME}" >> "$GITHUB_OUTPUT"
-
-      - name: sam deploy (notificaciones, con parametro SqsQueueArn)
-        if: matrix.service == 'notificaciones'
-        working-directory: ms/${{ matrix.service }}
-        run: |
-          sam deploy \
-            --template-file template.yaml \
-            --stack-name streamverse-${{ matrix.service }} \
-            --capabilities CAPABILITY_IAM \
-            --resolve-s3 \
-            --no-confirm-changeset \
-            --no-fail-on-empty-changeset \
-            --parameter-overrides SqsQueueArn=${{ steps.sqs.outputs.arn }}
-
-      - name: sam deploy (recomendaciones / analitica, sin parametros extra)
-        if: matrix.service != 'notificaciones'
-        working-directory: ms/${{ matrix.service }}
-        run: |
-          sam deploy \
-            --template-file template.yaml \
-            --stack-name streamverse-${{ matrix.service }} \
-            --capabilities CAPABILITY_IAM \
-            --resolve-s3 \
-            --no-confirm-changeset \
-            --no-fail-on-empty-changeset
-
-      - name: Mostrar endpoint/ARN desplegado (evidencia IE15)
-        run: |
-          aws cloudformation describe-stacks \
-            --stack-name streamverse-${{ matrix.service }} \
-            --query "Stacks[0].Outputs" --output table
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+        run: railway up --service "${{ matrix.service }}" --environment production --project "$RAILWAY_PROJECT_ID" --ci

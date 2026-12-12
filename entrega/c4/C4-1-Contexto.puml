@@ -7,16 +7,18 @@ LAYOUT_WITH_LEGEND()
 
 Person(usuario, "Usuario / Suscriptor", "Explora el catálogo, reproduce video y música, gestiona perfiles familiares y su suscripción desde cualquier dispositivo")
 
-System(sv, "StreamVerse", "Plataforma de streaming de video y música bajo demanda (solución cloud native en AWS)")
+System(sv, "StreamVerse", "Plataforma de streaming desplegada en Railway")
 
-System_Ext(pay, "Pasarela de pagos", "Autoriza el cobro recurrente de la suscripción (tokenización), confirma por webhook y gestiona reintentos/cancelaciones")
-System_Ext(notif, "Servidor de correo y push", "Amazon SES / Firebase FCM: entrega física de recordatorios de estrenos y alertas de cuenta")
-System_Ext(cdn_origin, "CDN / Edge global", "Amazon CloudFront: distribuye video, música y assets estáticos cerca del usuario")
+System_Ext(pay, "Pasarela de pagos", "Autoriza cobros recurrentes y confirma por webhook")
+System_Ext(notif, "Proveedor de correo y push", "Entrega recordatorios de estrenos y alertas de cuenta")
+System_Ext(cdn_origin, "CDN / almacenamiento multimedia", "Distribuye video, música y assets estáticos")
+System_Ext(identity, "Proveedor OIDC", "Emite tokens de identidad para autenticar usuarios")
 
 Rel(usuario, sv, "Busca contenido, reproduce, gestiona perfiles y suscripción", "HTTPS / API REST + JWT")
 Rel_Back(sv, pay, "Cobra la suscripción mensual y procesa cancelaciones", "API REST + webhook firmado")
 Rel_Back(sv, notif, "Envía recordatorios de estrenos y alertas", "SMTP / API push")
-Rel(sv, cdn_origin, "Publica contenido para entrega de baja latencia", "S3 + CloudFront")
+Rel(sv, cdn_origin, "Publica contenido para entrega de baja latencia", "HTTPS")
+Rel(usuario, identity, "Inicia sesión", "OIDC")
 
 SHOW_LEGEND()
 @enduml

@@ -52,7 +52,7 @@
   </div>
 
   <h2>Responsabilidad del servicio (SRP)</h2>
-  <p>Suscripciones es el microservicio responsable de administra planes, cobro recurrente y estado de la cuenta de suscripción (RF-06) dentro del caso StreamVerse. Sus datos se persisten en una base de datos propia (H2 en memoria para el esqueleto local; Aurora Serverless/DynamoDB en AWS) y queda aislado del resto de la solución para garantizar bajo acoplamiento y alta cohesión.</p>
+  <p>Suscripciones es el microservicio responsable de administra planes, cobro recurrente y estado de la cuenta de suscripción (RF-06) dentro del caso StreamVerse. Sus datos se persisten en una base de datos PostgreSQL con un esquema aislado por microservicio; H2 sigue disponible para ejecuci?n individual y queda aislado del resto de la solución para garantizar bajo acoplamiento y alta cohesión.</p>
 
   <h2>Endpoints</h2>
   <table>

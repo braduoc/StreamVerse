@@ -7,7 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import cl.duoc.jv0101.streamverse.suscripciones.messaging.SqsEventoPublisher;
+import cl.duoc.jv0101.streamverse.suscripciones.messaging.RabbitEventoPublisher;
 import cl.duoc.jv0101.streamverse.suscripciones.model.Suscripcion;
 import cl.duoc.jv0101.streamverse.suscripciones.repository.SuscripcionRepository;
 import cl.duoc.jv0101.streamverse.suscripciones.service.SuscripcionService;
@@ -24,7 +24,7 @@ class SuscripcionServiceTest {
     private SuscripcionRepository repository;
 
     @Mock
-    private SqsEventoPublisher eventoPublisher;
+    private RabbitEventoPublisher eventoPublisher;
 
     @InjectMocks
     private SuscripcionService service;
@@ -64,11 +64,10 @@ class SuscripcionServiceTest {
     }
 
     @Test
-    void crearPublicaEventoEnSqs() {
+    void crearPublicaEventoEnRabbitMq() {
         when(repository.save(any())).thenReturn(recurso());
         service.create(recurso());
-        // IE18: cada alta de suscripcion debe publicar el evento
-        // SuscripcionActivada hacia la cola (ver SqsEventoPublisher).
+        // Cada alta publica el evento de activación.
         verify(eventoPublisher).publicarSuscripcionActivada(any());
     }
 

@@ -6,9 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import cl.duoc.jv0101.streamverse.analitica.model.EventoAudiencia;
 
 /**
- * Implementación en memoria de {@link MetricaRepository}, representando el
- * "bucket" de eventos que en AWS sería S3 (data lake, ver
- * entrega/infraestructura/Infra-AWS.png), consultado luego con Athena.
+ * Implementación en memoria de {@link MetricaRepository}, usada en pruebas.
  */
 public class InMemoryMetricaRepository implements MetricaRepository {
 

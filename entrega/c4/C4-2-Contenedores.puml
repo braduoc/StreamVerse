@@ -1,7 +1,7 @@
 @startuml C4-2-Contenedores
 !include <C4/C4_Container>
 
-title StreamVerse — C4 Nivel 2: Contenedores (microservicios y patrones)
+title StreamVerse — C4 Nivel 2: Contenedores en Railway
 
 LAYOUT_WITH_LEGEND()
 skinparam wrapWidth 220
@@ -9,74 +9,63 @@ skinparam maxMessageSize 220
 
 Person(usuario, "Usuario / Suscriptor", "App móvil, Smart TV o Web")
 System_Ext(pay, "Pasarela de pagos", "Cobro recurrente")
-System_Ext(notifExt, "SES / FCM", "Envío físico de correo y push")
+System_Ext(notifExt, "Proveedor de correo/push", "Entrega de notificaciones")
+System_Ext(identity, "Proveedor OIDC", "Autenticación y emisión de JWT")
+System_Ext(cdn, "CDN / almacenamiento multimedia", "Distribución de contenido")
 
-System_Boundary(sv, "StreamVerse (AWS)") {
+System_Boundary(sv, "StreamVerse (Railway)") {
+    Container(edge, "Endpoints públicos Railway", "Railway", "Enrutamiento HTTPS hacia los servicios publicados")
+    Container(registry, "Red privada Railway", "DNS interno", "Conectividad privada entre servicios")
 
-    Container(cdn, "Amazon CloudFront", "CDN", "Entrega video/música/estáticos con URLs firmadas de baja latencia")
-    Container(apigw, "API Gateway", "Amazon API Gateway", "**Patrón: API Gateway**\nPunto de entrada único, valida JWT (Cognito), throttling anti-bot")
-    Container(registry, "Cloud Map", "AWS Cloud Map", "**Patrón: Service Registry**\nLos microservicios se descubren por nombre, sin IPs fijas")
-
-    Container(msUsuarios, "ms-usuarios", "Spring Boot 3 / ECS Fargate", "Identidad, autenticación y perfiles familiares (RF-01)")
-    ContainerDb(dbUsuarios, "Aurora Serverless", "SQL", "BD propia de Usuarios")
-
-    Container(msCatalogo, "ms-catalogo", "Spring Boot 3 / ECS Fargate", "Búsqueda y metadatos del catálogo (RF-02)")
-    ContainerDb(dbCatalogo, "Aurora Serverless", "SQL", "BD propia de Catálogo")
-
-    Container(msReproduccion, "ms-reproduccion", "Spring Boot 3 / ECS Fargate", "**Circuit Breaker** hacia Catálogo y Suscripciones.\nAutoriza reproducción, genera URL firmada, guarda progreso (RF-03/RF-04)")
-    ContainerDb(dbReproduccion, "DynamoDB", "NoSQL", "Continue watching · baja latencia")
-
-    Container(msSuscripciones, "ms-suscripciones", "Spring Boot 3 / ECS Fargate", "Planes, cobro recurrente, estado de cuenta (RF-06). Aislado por PCI")
-    ContainerDb(dbSuscripciones, "Aurora Serverless", "SQL", "BD propia de Suscripciones (sin PAN)")
-
-    Container(cache, "ElastiCache (Redis)", "Cache-Aside", "**Patrón: Cache-Aside**\nEstado de suscripción cacheado: Reproducción no depende 100% de Suscripciones")
-
-    Container(bus, "EventBridge", "Bus de eventos", "**Patrón: EDA (fan-out)**\nUn evento de reproducción/suscripción, N consumidores")
-
-    Container(msRecomendaciones, "ms-recomendaciones", "AWS Lambda", "Genera sugerencias por historial (RF-05), batch/streaming desacoplado")
-    ContainerDb(dlRecom, "S3 (data lake)", "Objetos", "Historial e insumos de recomendación")
-
-    Container(msNotificaciones, "ms-notificaciones", "AWS Lambda", "Stateless: consume eventos y envía alertas (RF-07)")
-
-    Container(msAnalitica, "ms-analitica", "AWS Lambda + Athena", "Ingesta y reporte de eventos de audiencia (RF-08), no bloquea la operación")
-    ContainerDb(dlAnalitica, "S3 (data lake)", "Objetos", "Eventos de reproducción para métricas")
+    Container(msUsuarios, "ms-usuarios", "Spring Boot / Railway", "Identidad y perfiles familiares")
+    ContainerDb(dbUsuarios, "PostgreSQL", "Esquema usuarios", "Datos propios del dominio")
+    Container(msCatalogo, "ms-catalogo", "Spring Boot / Railway", "Búsqueda y metadatos del catálogo")
+    ContainerDb(dbCatalogo, "PostgreSQL", "Esquema catalogo", "Datos propios del dominio")
+    Container(msReproduccion, "ms-reproduccion", "Spring Boot / Railway", "Progreso de reproducción y autorización")
+    ContainerDb(dbReproduccion, "PostgreSQL", "Esquema reproduccion", "Progreso por usuario")
+    Container(msSuscripciones, "ms-suscripciones", "Spring Boot / Railway", "Planes y estado de cuenta")
+    ContainerDb(dbSuscripciones, "PostgreSQL", "Esquema suscripciones", "Sin almacenamiento de PAN")
+    Container(msRecomendaciones, "ms-recomendaciones", "Spring Boot worker / Railway", "Afinidad por género")
+    ContainerDb(dbRecomendaciones, "PostgreSQL", "Esquema recomendaciones", "Interacciones y afinidades")
+    Container(msNotificaciones, "ms-notificaciones", "Spring Boot worker / Railway", "Procesa eventos de suscripción y envía alertas")
+    Container(msAnalitica, "ms-analitica", "Spring Boot worker / Railway", "Ingesta eventos y persiste métricas")
+    ContainerDb(dbAnalitica, "PostgreSQL", "Esquema analitica", "Eventos de audiencia")
+    Container(cache, "Redis", "Railway Redis", "Caché opcional; integración de aplicación pendiente")
+    Container(bus, "RabbitMQ", "Topic exchange + colas durables", "Fan-out de eventos y colas de fallos (DLQ)")
+    Container(storage, "Railway Volume", "Almacenamiento persistente", "Archivos locales; no reemplaza una CDN")
 }
 
-Rel(usuario, cdn, "Descarga video/música/estáticos", "HTTPS")
-Rel(usuario, apigw, "Todas las peticiones de la app", "HTTPS / JWT")
-
-Rel(apigw, msUsuarios, "Login, perfiles", "REST")
-Rel(apigw, msCatalogo, "Buscar/explorar", "REST")
-Rel(apigw, msReproduccion, "Iniciar reproducción, progreso", "REST")
-Rel(apigw, msSuscripciones, "Suscribirse, cancelar", "REST")
-
-Rel(msReproduccion, msCatalogo, "Valida metadata/derechos antes de reproducir", "REST sync + Circuit Breaker")
-Rel(msReproduccion, cache, "Lee estado de suscripción (fallback si Suscripciones cae)", "Cache-Aside")
-Rel(cache, msSuscripciones, "Refresca estado (TTL)", "REST sync + Circuit Breaker")
-Rel(msReproduccion, cdn, "Genera URL firmada contra", "S3/CloudFront")
-
+Rel(usuario, edge, "Usa la plataforma", "HTTPS")
+Rel(edge, msUsuarios, "REST")
+Rel(edge, msCatalogo, "REST")
+Rel(edge, msReproduccion, "REST")
+Rel(edge, msSuscripciones, "REST")
+Rel(usuario, identity, "Inicia sesión", "OIDC")
+Rel(msUsuarios, identity, "Valida identidad", "JWT/OIDC")
+Rel(msReproduccion, msCatalogo, "Valida metadatos", "REST")
+Rel(msReproduccion, cache, "Consulta estado de suscripción", "Cache-Aside (por integrar)")
+Rel(cache, msSuscripciones, "Refresca estado", "REST")
+Rel(msReproduccion, cdn, "Solicita URL/stream", "HTTPS")
 Rel(msSuscripciones, pay, "Cobra y concilia", "REST + webhook")
-Rel(msSuscripciones, bus, "Publica evento: suscripción activada/cancelada", "async")
-Rel(msReproduccion, bus, "Publica evento: progreso de reproducción", "async (SQS + DLQ)")
-Rel(msCatalogo, bus, "Publica evento: nuevo estreno", "async")
-
-Rel(bus, msRecomendaciones, "Consume eventos de reproducción", "fan-out")
-Rel(bus, msNotificaciones, "Consume eventos de estreno/suscripción", "fan-out")
-Rel(bus, msAnalitica, "Consume eventos de reproducción", "fan-out")
-
-Rel(msRecomendaciones, dlRecom, "Lee/escribe", "S3 API")
-Rel(msAnalitica, dlAnalitica, "Escribe eventos, consulta con Athena", "S3 API")
+Rel(msSuscripciones, bus, "Publica suscripción activada", "AMQP")
+Rel(msReproduccion, bus, "Publica progreso de reproducción", "AMQP")
+Rel(bus, msRecomendaciones, "Cola independiente", "reproduccion.progreso")
+Rel(bus, msAnalitica, "Cola independiente", "reproduccion.progreso")
+Rel(bus, msNotificaciones, "Cola independiente", "suscripciones.#")
 Rel(msNotificaciones, notifExt, "Envía correo/push", "SMTP/API")
-
 Rel(msUsuarios, dbUsuarios, "Lee/escribe", "JDBC")
 Rel(msCatalogo, dbCatalogo, "Lee/escribe", "JDBC")
-Rel(msReproduccion, dbReproduccion, "Lee/escribe", "SDK")
+Rel(msReproduccion, dbReproduccion, "Lee/escribe", "JDBC")
 Rel(msSuscripciones, dbSuscripciones, "Lee/escribe", "JDBC")
+Rel(msRecomendaciones, dbRecomendaciones, "Lee/escribe", "JDBC")
+Rel(msAnalitica, dbAnalitica, "Lee/escribe", "JDBC")
+Rel(msReproduccion, storage, "Guarda archivos si aplica", "Volumen")
 
-Rel_L(registry, msUsuarios, "descubre", "")
-Rel_L(registry, msCatalogo, "descubre", "")
-Rel_L(registry, msReproduccion, "descubre", "")
-Rel_L(registry, msSuscripciones, "descubre", "")
+Rel_L(registry, msUsuarios, "conecta", "")
+Rel_L(registry, msCatalogo, "conecta", "")
+Rel_L(registry, msReproduccion, "conecta", "")
+Rel_L(registry, msSuscripciones, "conecta", "")
+Rel_L(registry, bus, "conecta", "")
 
 SHOW_LEGEND()
 @enduml

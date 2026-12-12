@@ -3,7 +3,7 @@ package cl.duoc.jv0101.streamverse.suscripciones.service;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
-import cl.duoc.jv0101.streamverse.suscripciones.messaging.SqsEventoPublisher;
+import cl.duoc.jv0101.streamverse.suscripciones.messaging.RabbitEventoPublisher;
 import cl.duoc.jv0101.streamverse.suscripciones.model.Suscripcion;
 import cl.duoc.jv0101.streamverse.suscripciones.repository.SuscripcionRepository;
 
@@ -11,9 +11,9 @@ import cl.duoc.jv0101.streamverse.suscripciones.repository.SuscripcionRepository
 public class SuscripcionService {
 
     private final SuscripcionRepository repository;
-    private final SqsEventoPublisher eventoPublisher;
+    private final RabbitEventoPublisher eventoPublisher;
 
-    public SuscripcionService(SuscripcionRepository repository, SqsEventoPublisher eventoPublisher) {
+    public SuscripcionService(SuscripcionRepository repository, RabbitEventoPublisher eventoPublisher) {
         this.repository = repository;
         this.eventoPublisher = eventoPublisher;
     }
@@ -28,9 +28,7 @@ public class SuscripcionService {
 
     public Suscripcion create(Suscripcion recurso) {
         Suscripcion guardada = repository.save(recurso);
-        // Productor SQS (IE18): cada alta de suscripcion dispara el evento
-        // "SuscripcionActivada" hacia la cola streamverse-suscripcion-activada,
-        // que consume fn-notificaciones (AWS Lambda) para enviar el correo/push.
+        // Cada alta publica el evento de forma asíncrona para notificaciones.
         eventoPublisher.publicarSuscripcionActivada(guardada);
         return guardada;
     }

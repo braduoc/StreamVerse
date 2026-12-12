@@ -28,6 +28,9 @@ public class Reproduccion {
     private Integer progresoSegundos;
 
     @Column
+    private String genero;
+
+    @Column
     private String estado;
 
     public Long getId() {
@@ -49,6 +52,10 @@ public class Reproduccion {
     public Integer getProgresoSegundos() { return progresoSegundos; }
 
     public void setProgresoSegundos(Integer progresoSegundos) { this.progresoSegundos = progresoSegundos; }
+
+    public String getGenero() { return genero; }
+
+    public void setGenero(String genero) { this.genero = genero; }
 
     public String getEstado() { return estado; }
 

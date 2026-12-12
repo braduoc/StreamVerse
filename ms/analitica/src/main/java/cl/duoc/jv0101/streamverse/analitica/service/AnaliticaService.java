@@ -2,13 +2,15 @@ package cl.duoc.jv0101.streamverse.analitica.service;
 
 import cl.duoc.jv0101.streamverse.analitica.model.EventoAudiencia;
 import cl.duoc.jv0101.streamverse.analitica.repository.MetricaRepository;
+import org.springframework.stereotype.Service;
 
 /**
  * Lógica de negocio de analítica de audiencia: valida el evento, completa
- * el timestamp si falta y lo persiste en el data lake. No frena ni
+ * el timestamp si falta y lo persiste en PostgreSQL. No frena ni
  * condiciona la operación de venta/reproducción (consistencia eventual,
  * RNF de escalabilidad de datos).
  */
+@Service
 public class AnaliticaService {
 
     private final MetricaRepository repository;

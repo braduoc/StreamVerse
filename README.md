@@ -3,12 +3,14 @@
 Plataforma de streaming (caso de estudio JVY0101 - Java: Diseño y Construcción
 de Soluciones nativas en Nube, Duoc UC) basada en microservicios.
 
-- `ms/` - código fuente de los 7 microservicios (4 Spring Boot + 3 AWS Lambda/FaaS)
+- `ms/` - código fuente de los 7 microservicios Spring Boot (4 APIs REST + 3 workers RabbitMQ)
 - `entrega/` - diagramas de arquitectura (C4 + diagrama general en Draw.io para la EFT)
-- `infra/` - scripts de Docker Swarm y aprovisionamiento cloud (AWS CLI)
+- `infra/` - guía de despliegue en Railway
 - `.github/workflows/` - pipeline CI/CD
 
 Ver `GUIA_PasoAPaso_StreamVerse.md` para la guía completa del proyecto.
+
+Para desplegar en Railway, sigue [`infra/README.md`](infra/README.md). Para ejecutar localmente usa `docker compose up --build`.
 
 ## Flujo de ramas
 - `main`: version estable, lista para entregar.

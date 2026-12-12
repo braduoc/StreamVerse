@@ -2,9 +2,8 @@ package cl.duoc.jv0101.streamverse.notificaciones.gateway;
 
 /**
  * Puerto de salida hacia el proveedor externo de entrega física de
- * notificaciones. En AWS, la implementación real llama a Amazon SES
- * (correo) o Firebase Cloud Messaging vía Amazon SNS (push).
- * Ver entrega/c4/C4-1-Contexto.png ("Servidor de correo y push").
+ * notificaciones. Una implementación de producción se integra con un
+ * proveedor externo de correo o push.
  */
 public interface NotificacionSender {
 

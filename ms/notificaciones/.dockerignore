@@ -10,5 +10,4 @@ README.md
 *.md
 Dockerfile
 docker-compose.yml
-template.yaml
 events/

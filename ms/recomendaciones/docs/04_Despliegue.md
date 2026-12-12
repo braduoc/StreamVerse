@@ -2,31 +2,17 @@
 
 ## Requisitos
 
-- Java 21, Maven 3.9
-- (Opcional) AWS SAM CLI para desplegar/probar localmente
-- (Opcional) Docker, si se despliega como imagen de contenedor Lambda
+- Java 21, Maven 3.9 o Docker
+- RabbitMQ para consumir eventos
+- PostgreSQL para persistir afinidades
 
-## Build
-
-```bash
-mvn clean package
-# genera target/*.jar (fat jar, listo para subir a Lambda)
-```
-
-## Despliegue con AWS SAM
+## Build y ejecución local
 
 ```bash
-sam build
-sam deploy --guided
+mvn clean verify
+docker compose up --build
 ```
 
-## Despliegue como imagen de contenedor (alternativa)
+## Railway
 
-```bash
-docker build -t duoc/jv0101-streamverse-recomendaciones:1.0.0 .
-docker run -p 9000:8080 duoc/jv0101-streamverse-recomendaciones:1.0.0
-```
-
-## En AWS (ver entrega/infraestructura/Infra-AWS.png)
-
-Esta función se registra como *target* de una regla de **Amazon EventBridge**, escalando a cero entre invocaciones y activándose solo cuando hay eventos de dominio que procesar — evita pagar por cómputo ocioso, a diferencia de los servicios en ECS Fargate.
+Crea un servicio con root directory `ms/recomendaciones` y el Dockerfile del módulo. Enlaza PostgreSQL con `DB_SCHEMA=recomendaciones`, `SPRING_JPA_HIBERNATE_DDL_AUTO=update` y variables `SPRING_DATASOURCE_*`; enlaza RabbitMQ mediante `RABBITMQ_URL`. Configura `/health` como health check.

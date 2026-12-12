@@ -4,8 +4,12 @@ WORKDIR /app
 COPY pom.xml ./
 RUN mvn -B -q dependency:go-offline
 COPY src ./src
-RUN mvn -B -q package
+RUN mvn -B -q package -DskipTests
 
-FROM public.ecr.aws/lambda/java:21
-COPY --from=build /app/target/notificaciones-svc.jar ${LAMBDA_TASK_ROOT}/lib/notificaciones-svc.jar
-CMD ["cl.duoc.jv0101.streamverse.notificaciones.NotificacionHandler::handleRequest"]
+FROM eclipse-temurin:21-jre-alpine
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+WORKDIR /app
+COPY --from=build --chown=appuser:appgroup /app/target/notificaciones-svc.jar app.jar
+USER appuser
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

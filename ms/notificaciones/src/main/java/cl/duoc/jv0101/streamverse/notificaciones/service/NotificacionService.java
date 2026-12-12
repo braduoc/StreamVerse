@@ -1,14 +1,16 @@
 package cl.duoc.jv0101.streamverse.notificaciones.service;
 
 import java.util.Set;
+import org.springframework.stereotype.Service;
 import cl.duoc.jv0101.streamverse.notificaciones.gateway.NotificacionSender;
 import cl.duoc.jv0101.streamverse.notificaciones.model.EventoNotificacion;
 
 /**
  * Lógica de negocio de notificaciones: valida el evento, decide el canal
  * por defecto si no viene informado, y delega el envío físico al
- * NotificacionSender (SES/FCM en AWS). Sin estado propio (stateless).
+ * NotificacionSender. Sin estado propio (stateless).
  */
+@Service
 public class NotificacionService {
 
     private static final Set<String> TIPOS_VALIDOS = Set.of(

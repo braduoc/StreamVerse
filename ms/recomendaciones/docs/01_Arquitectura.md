@@ -1,25 +1,11 @@
 # Recomendaciones — Arquitectura del microservicio
 
-## Componentes
-
 | Componente | Rol |
 |---|---|
-| `*Handler.java` | Punto de entrada Lambda (`RequestHandler`), recibe el evento de EventBridge |
-| `model/` | Clases que representan el evento de entrada |
-| `service/` | Lógica de negocio (sin dependencia directa de AWS SDK, testeable en aislamiento) |
-| `repository/` | Abstracción de persistencia; implementación en memoria en el esqueleto, S3 (data lake) o DynamoDB en AWS |
+| `RecomendacionesApplication` | Aplicación Spring Boot |
+| `RecomendacionEventListener` | Consume eventos JSON desde RabbitMQ |
+| `RecomendacionService` | Calcula las afinidades top por género |
+| `JpaRecomendacionRepository` | Actualiza afinidades persistidas |
+| `AfinidadJpaRepository` | Acceso JPA a PostgreSQL |
 
-## Principios aplicados
-
-- **Responsabilidad única (SRP)**: procesa un solo tipo de evento de negocio.
-- **Sin estado (stateless)**: no mantiene sesión entre invocaciones; toda dependencia se resuelve en cada invocación.
-- **Bajo acoplamiento**: no conoce a los productores del evento; se activa por el bus de eventos (EventBridge), nunca por llamada directa.
-- **Serverless por diseño**: la carga es intermitente (picos ligados a reproducción/estrenos), por lo que no se justifica un servicio siempre encendido (ECS Fargate).
-
-## Relación con otros microservicios
-
-Consume el evento de progreso de reproducción publicado de forma asíncrona por `ms-reproduccion` vía **EventBridge (fan-out)**. No conoce ni llama a `ms-catalogo`, `ms-usuarios` ni `ms-suscripciones` directamente — solo procesa el evento que recibe.
-
-## Patrón de diseño aplicado
-
-**EDA (Event-Driven Architecture) con fan-out vía EventBridge**: un mismo evento de dominio (por ejemplo, "progreso de reproducción") es consumido por este servicio junto a otros (Notificaciones, Analítica) sin que el productor (`ms-reproduccion`) conozca ni dependa de sus consumidores. Ver `entrega/c4/C4-2-Contenedores.png`.
+Consume `reproduccion.progreso` en su propia cola durable, separada de Analítica. Los eventos rechazados tras tres intentos se envían a `streamverse.recomendaciones.reproduccion.dlq`. El servicio usa el esquema PostgreSQL `recomendaciones` y expone `/health`.

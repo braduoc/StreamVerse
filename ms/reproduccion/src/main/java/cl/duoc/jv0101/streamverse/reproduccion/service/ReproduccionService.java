@@ -3,6 +3,7 @@ package cl.duoc.jv0101.streamverse.reproduccion.service;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
+import cl.duoc.jv0101.streamverse.reproduccion.messaging.RabbitReproduccionPublisher;
 import cl.duoc.jv0101.streamverse.reproduccion.model.Reproduccion;
 import cl.duoc.jv0101.streamverse.reproduccion.repository.ReproduccionRepository;
 
@@ -10,9 +11,11 @@ import cl.duoc.jv0101.streamverse.reproduccion.repository.ReproduccionRepository
 public class ReproduccionService {
 
     private final ReproduccionRepository repository;
+    private final RabbitReproduccionPublisher eventoPublisher;
 
-    public ReproduccionService(ReproduccionRepository repository) {
+    public ReproduccionService(ReproduccionRepository repository, RabbitReproduccionPublisher eventoPublisher) {
         this.repository = repository;
+        this.eventoPublisher = eventoPublisher;
     }
 
     public List<Reproduccion> findAll() {
@@ -24,7 +27,9 @@ public class ReproduccionService {
     }
 
     public Reproduccion create(Reproduccion recurso) {
-        return repository.save(recurso);
+        Reproduccion guardada = repository.save(recurso);
+        eventoPublisher.publicarProgreso(guardada);
+        return guardada;
     }
 
     public Optional<Reproduccion> update(Long id, Reproduccion datos) {
@@ -32,6 +37,7 @@ public class ReproduccionService {
             existente.setUsuarioId(datos.getUsuarioId());
             existente.setContenidoId(datos.getContenidoId());
             existente.setProgresoSegundos(datos.getProgresoSegundos());
+            existente.setGenero(datos.getGenero());
             existente.setEstado(datos.getEstado());
             return repository.save(existente);
         });

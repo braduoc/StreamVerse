@@ -2,7 +2,7 @@ package cl.duoc.jv0101.streamverse.recomendaciones.model;
 
 /**
  * Representa el evento de dominio "progreso de reproducción" publicado por
- * ms-reproduccion en EventBridge y consumido aquí para generar recomendaciones.
+ * ms-reproduccion en RabbitMQ y consumido aquí para generar recomendaciones.
  */
 public class EventoReproduccion {
 

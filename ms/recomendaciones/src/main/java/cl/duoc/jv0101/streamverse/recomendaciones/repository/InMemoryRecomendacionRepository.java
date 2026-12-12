@@ -6,9 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Implementación en memoria de {@link RecomendacionRepository}, usada en el
- * esqueleto local y en las pruebas. En AWS se reemplaza por un adaptador
- * hacia S3 (data lake, ver entrega/infraestructura/Infra-AWS.png).
+ * Implementación en memoria de {@link RecomendacionRepository}, usada en pruebas.
  */
 public class InMemoryRecomendacionRepository implements RecomendacionRepository {
 

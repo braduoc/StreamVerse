@@ -1,0 +1,56 @@
+@startuml Infra-Railway
+title StreamVerse — Despliegue en Railway
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam roundCorner 8
+skinparam nodesep 35
+skinparam ranksep 45
+
+actor "Usuarios" as usuarios
+cloud "Railway Project" as railway {
+  component "ms-usuarios\nSpring Boot" as users
+  component "ms-catalogo\nSpring Boot" as catalog
+  component "ms-reproduccion\nSpring Boot" as playback
+  component "ms-suscripciones\nSpring Boot" as subscriptions
+  component "ms-recomendaciones\nWorker Spring Boot" as recs
+  component "ms-notificaciones\nWorker Spring Boot" as notifications
+  component "ms-analitica\nWorker Spring Boot" as analytics
+
+  database "PostgreSQL\nschemas por dominio" as postgres
+  queue "RabbitMQ\ntopic exchange + DLQ" as rabbit
+  database "Redis\ncaché opcional" as redis
+  folder "Railway Volume\narchivos persistentes" as volume
+}
+
+cloud "Proveedor OIDC" as oidc
+cloud "Pasarela de pagos" as payments
+cloud "Proveedor correo/push" as mail
+cloud "CDN / almacenamiento multimedia externo" as cdn
+
+usuarios --> railway : HTTPS
+usuarios --> oidc : OIDC
+users --> postgres
+catalog --> postgres
+playback --> postgres
+subscriptions --> postgres
+recs --> postgres
+analytics --> postgres
+playback --> catalog : REST
+playback --> subscriptions : REST/cache miss
+playback --> redis : Cache-Aside (por integrar)
+subscriptions --> payments : REST/webhook
+subscriptions --> rabbit : suscripciones.activada
+playback --> rabbit : reproduccion.progreso
+rabbit --> recs
+rabbit --> analytics
+rabbit --> notifications
+notifications --> mail
+playback --> cdn
+playback --> volume
+
+note bottom of railway
+  Deploy independiente desde el Dockerfile de cada servicio.
+  PostgreSQL usa esquemas separados; RabbitMQ tiene colas durables y DLQ.
+  OIDC, pagos, correo/push y CDN son proveedores externos.
+end note
+@enduml

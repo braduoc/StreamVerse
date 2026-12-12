@@ -2,13 +2,15 @@ package cl.duoc.jv0101.streamverse.notificaciones.gateway;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.stereotype.Component;
 
 /**
  * Implementación de referencia para el esqueleto local: registra el envío
- * en memoria/log en vez de llamar a SES/FCM. En AWS se reemplaza por un
- * adaptador real hacia SES/SNS sin tocar NotificacionService (bajo
+ * en memoria/log en vez de llamar a un proveedor externo. Se reemplaza por un
+ * adaptador real sin tocar NotificacionService (bajo
  * acoplamiento entre lógica de negocio y proveedor externo).
  */
+@Component
 public class LogNotificacionSender implements NotificacionSender {
 
     private final List<String> enviados = new ArrayList<>();
