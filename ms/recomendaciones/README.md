@@ -1,12 +1,11 @@
-# Recomendaciones (`recomendaciones`) — AWS Lambda
+# Recomendaciones (`recomendaciones`) — Railway
 
-Microservicio serverless del caso **StreamVerse** — Evaluación Parcial N°1, JVY0101.
+Worker Spring Boot que consume eventos de progreso desde RabbitMQ y actualiza las afinidades por género en PostgreSQL.
 
-Genera recomendaciones personalizadas de contenido a partir del historial de reproducción de cada usuario (RF-05).
+- Root directory Railway: `ms/recomendaciones`
+- Cola: `streamverse.recomendaciones.reproduccion`
+- Routing key: `reproduccion.progreso`
+- Health check: `/health`
+- Compilar y probar: `mvn clean verify`
 
-- **Tipo**: función AWS Lambda, disparada por Amazon EventBridge
-- **Documentación completa**: ver carpeta [`docs/`](docs/00_Resumen.md)
-- **Compilar**: `mvn clean package`
-- **Desplegar (SAM)**: `sam build && sam deploy --guided`
-
-Ver el diagrama general de arquitectura en `entrega/c4/C4-2-Contenedores.png` del repositorio principal.
+Consulta [`docs/`](docs/00_Resumen.md) y la guía de Railway en `infra/README.md`.

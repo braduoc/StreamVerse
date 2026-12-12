@@ -1,12 +1,11 @@
-# Notificaciones (`notificaciones`) — AWS Lambda
+# Notificaciones (`notificaciones`) — Railway
 
-Microservicio serverless del caso **StreamVerse** — Evaluación Parcial N°1, JVY0101.
+Worker Spring Boot que consume eventos de suscripción desde RabbitMQ. El adaptador actual registra los envíos en el log; el envío real requiere integrar un proveedor externo de correo o push.
 
-Envía notificaciones de correo y push ante estrenos y cambios de estado de suscripción (RF-07).
+- Root directory Railway: `ms/notificaciones`
+- Cola: `streamverse.notificaciones.suscripciones`
+- Routing key: `suscripciones.#`
+- Health check: `/health`
+- Compilar y probar: `mvn clean verify`
 
-- **Tipo**: función AWS Lambda, disparada por Amazon EventBridge
-- **Documentación completa**: ver carpeta [`docs/`](docs/00_Resumen.md)
-- **Compilar**: `mvn clean package`
-- **Desplegar (SAM)**: `sam build && sam deploy --guided`
-
-Ver el diagrama general de arquitectura en `entrega/c4/C4-2-Contenedores.png` del repositorio principal.
+Consulta [`docs/`](docs/00_Resumen.md) y la guía de Railway en `infra/README.md`.

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import cl.duoc.jv0101.streamverse.reproduccion.messaging.RabbitReproduccionPublisher;
 import cl.duoc.jv0101.streamverse.reproduccion.model.Reproduccion;
 import cl.duoc.jv0101.streamverse.reproduccion.repository.ReproduccionRepository;
 import cl.duoc.jv0101.streamverse.reproduccion.service.ReproduccionService;
@@ -21,6 +22,9 @@ class ReproduccionServiceTest {
 
     @Mock
     private ReproduccionRepository repository;
+
+    @Mock
+    private RabbitReproduccionPublisher eventoPublisher;
 
     @InjectMocks
     private ReproduccionService service;
@@ -57,6 +61,7 @@ class ReproduccionServiceTest {
     void crearGuarda() {
         when(repository.save(any())).thenReturn(recurso());
         assertThat(service.create(recurso()).getId()).isEqualTo(1L);
+        verify(eventoPublisher).publicarProgreso(any());
     }
 
     @Test

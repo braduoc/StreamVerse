@@ -76,14 +76,14 @@ Estos ya vienen dados en tu caso (`00_PresentacionEmpresa.md`), agrupados por do
 
 | STRIDE | Dónde | Contramedida |
 |---|---|---|
-| Spoofing | Login | Cognito + JWT firmado |
+| Spoofing | Login | JWT validado por un proveedor OIDC externo |
 | Tampering | URL de contenido | Firma con expiración (no se puede alterar la fecha de vencimiento) |
-| Repudiation | Cobros de suscripción | CloudTrail + logs inmutables |
-| Information disclosure | Datos de pago y perfiles | KMS at-rest + TLS en tránsito; PAN nunca se almacena (tokenización en pasarela) |
-| Denial of Service | Estrenos con pico de tráfico | WAF + Shield + throttling en API Gateway |
+| Repudiation | Cobros de suscripción | Logs de auditoría de la aplicación y del proveedor de pagos |
+| Information disclosure | Datos de pago y perfiles | TLS, credenciales privadas de Railway; PAN nunca se almacena |
+| Denial of Service | Estrenos con pico de tráfico | Límites de Railway y protección WAF/CDN externa |
 | Elevation of privilege | Perfiles familiares (control parental) | Autorización por claims/rol en JWT |
 
-Esto es lo que ves marcado en **rojo** en el diagrama de infraestructura.
+El proveedor OIDC, el WAF y el CDN son integraciones externas: Railway aloja los microservicios, no sustituye esos productos.
 
 ---
 
@@ -107,7 +107,7 @@ Pregunta guía: **"si esta regla cambiara mañana, ¿qué más tendría que camb
 3. Recomendaciones/Analítica son cargas por lotes que, si vivieran en el mismo proceso que Reproducción, competirían por CPU/memoria y degradarían el streaming.
 4. Equipos paralelos: catálogo, reproducción y suscripciones pueden desplegarse sin coordinarse.
 
-**Checklist de validación** (igual que en el ejemplo): cada servicio con su propia BD ✔ / nadie lee tablas ajenas ✔ / todos desplegables sin coordinación ✔.
+**Checklist de validación** (igual que en el ejemplo): cada servicio con su propio esquema PostgreSQL ✔ / nadie lee tablas ajenas ✔ / todos desplegables sin coordinación ✔.
 
 ---
 
@@ -119,26 +119,27 @@ Regla base: **síncrono solo si la respuesta es necesaria para seguir; asíncron
 |---|---|---|
 | Reproducción → Catálogo | Síncrono + Circuit Breaker | Necesito la metadata/derechos antes de generar la URL, pero debo degradarme si Catálogo cae |
 | Reproducción → Suscripciones (vía Cache-Aside) | Síncrono solo en cache-miss + Circuit Breaker | El estado de suscripción cacheado evita que una falla de Suscripciones tumbe la reproducción (resuelve el riesgo del Paso 0) |
-| Reproducción → eventos de progreso | Asíncrono (SQS + DLQ) | El usuario no debe esperar a que se registre "continue watching" para seguir viendo |
-| Eventos → Recomendaciones/Notificaciones/Analítica | Asíncrono (EventBridge, fan-out) | Un evento, N consumidores; agregar un consumidor nuevo no obliga a tocar el productor |
+| Reproducción → eventos de progreso | Asíncrono (RabbitMQ topic exchange + DLQ) | El usuario no debe esperar a que se registre "continue watching" para seguir viendo |
+| Eventos → Recomendaciones/Analítica | Asíncrono (RabbitMQ, fan-out) | Un evento, varios consumidores independientes |
+| Suscripciones → Notificaciones | Asíncrono (RabbitMQ) | El alta de una suscripción no depende de la entrega del correo |
 
-**Patrones que debes nombrar en el video (IE5):** API Gateway, Service Registry (Cloud Map), Circuit Breaker (Resilience4j), Cache-Aside (ElastiCache), EDA/fan-out (EventBridge).
+**Patrones que debes nombrar en el video (IE5):** despliegue independiente en Railway, DNS privado entre servicios, Circuit Breaker (Resilience4j), Cache-Aside (Redis, por integrar en el código), EDA/fan-out (RabbitMQ).
 
 ---
 
 ## Paso 7 — Stack por servicio
 
-| Servicio | Runtime | BD | Por qué |
-|---|---|---|---|
-| ms-usuarios | ECS Fargate | Aurora Serverless | CRUD transaccional clásico |
-| ms-catalogo | ECS Fargate | Aurora Serverless | Muchas lecturas, consistencia moderada |
-| ms-reproduccion | ECS Fargate | DynamoDB | Continue watching necesita baja latencia a escala masiva |
-| ms-suscripciones | ECS Fargate | Aurora Serverless | Transaccional, aislado por PCI |
-| ms-recomendaciones | Lambda | S3 (data lake) | Carga intermitente, no justifica un servidor siempre encendido |
-| ms-notificaciones | Lambda | Sin BD propia | Stateless, solo consume eventos y envía |
-| ms-analitica | Lambda + Athena | S3 (data lake) | Igual que recomendaciones: serverless escala a cero entre reportes |
+| Servicio | Ejecución Railway | Persistencia |
+|---|---|---|
+| ms-usuarios | Servicio Spring Boot | PostgreSQL, esquema `usuarios` |
+| ms-catalogo | Servicio Spring Boot | PostgreSQL, esquema `catalogo` |
+| ms-reproduccion | Servicio Spring Boot | PostgreSQL, esquema `reproduccion` |
+| ms-suscripciones | Servicio Spring Boot | PostgreSQL, esquema `suscripciones` |
+| ms-recomendaciones | Worker Spring Boot + RabbitMQ | PostgreSQL, esquema `recomendaciones` |
+| ms-notificaciones | Worker Spring Boot + RabbitMQ | Sin BD propia |
+| ms-analitica | Worker Spring Boot + RabbitMQ | PostgreSQL, esquema `analitica` |
 
-**Regla transversal:** los servicios en Fargate comparten stack (Java 21 + Spring Boot 3), la diferencia está en la base de datos, que es donde manda el dominio.
+**Regla transversal:** los siete servicios son contenedores Spring Boot desplegados independientemente en Railway. PostgreSQL separa los datos por esquema, RabbitMQ maneja los eventos y Redis queda disponible como caché opcional.
 
 ---
 
@@ -146,10 +147,10 @@ Regla base: **síncrono solo si la respuesta es necesaria para seguir; asíncron
 
 - **IE1/IE2** (requisitos y prioridad) → Pasos 2 y 3 de esta guía.
 - **IE3** (por qué microservicios) → Paso 5, sección "¿por qué microservicios?".
-- **IE4** (diagrama general claro) → `C4-2-Contenedores.png`.
-- **IE5** (patrones) → Paso 6 + lo marcado explícitamente en `C4-2-Contenedores.png`.
-- **IE6** (flujos de comunicación + tecnologías) → `C4-2-Contenedores.png` + `C4-3-FlujoDinamico.png`.
-- **IE7** (seguridad) → Paso 4 + flechas rojas en `Infra-AWS.png`.
-- **IE8** (flujos de datos críticos, cuellos de botella, monitoreo) → `C4-3-FlujoDinamico.png` + flechas azules en `Infra-AWS.png`.
+- **IE4** (diagrama general claro) → `entrega/c4/C4-2-Contenedores.puml`.
+- **IE5** (patrones) → Paso 6 + `entrega/c4/C4-2-Contenedores.puml`.
+- **IE6** (flujos de comunicación + tecnologías) → diagramas C4 en `entrega/c4/`.
+- **IE7** (seguridad) → Paso 4 + diagrama de infraestructura Railway.
+- **IE8** (flujos de datos críticos, cuellos de botella, monitoreo) → diagrama de flujo dinámico + métricas/logs del proyecto Railway.
 - **IE9/IE10** (SRP y bajo acoplamiento) → Paso 5 (tabla de servicios) + Paso 6 (por qué es asíncrono casi todo).
 - **IE11** (división lógica y por qué responde a escalabilidad/seguridad/mantenibilidad) → junta Pasos 3, 4 y 5.

@@ -3,11 +3,13 @@ package cl.duoc.jv0101.streamverse.recomendaciones.service;
 import java.util.List;
 import cl.duoc.jv0101.streamverse.recomendaciones.model.EventoReproduccion;
 import cl.duoc.jv0101.streamverse.recomendaciones.repository.RecomendacionRepository;
+import org.springframework.stereotype.Service;
 
 /**
- * Lógica de negocio de recomendaciones, aislada del SDK de AWS y del propio
- * Lambda para poder probarse con JUnit/Mockito sin infraestructura real.
+ * Lógica de negocio de recomendaciones, aislada del transporte para poder
+ * probarse con JUnit/Mockito sin infraestructura real.
  */
+@Service
 public class RecomendacionService {
 
     private static final int TOP_N = 3;

@@ -3,7 +3,7 @@ package cl.duoc.jv0101.streamverse.notificaciones.model;
 /**
  * Representa un evento de dominio que debe traducirse en una notificación
  * (correo o push) hacia un usuario. Publicado por ms-suscripciones
- * (activación/cancelación) o ms-catalogo (nuevo estreno) vía EventBridge.
+ * (activación/cancelación) o ms-catalogo (nuevo estreno) vía RabbitMQ.
  */
 public class EventoNotificacion {
 

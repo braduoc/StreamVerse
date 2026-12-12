@@ -1,19 +1,7 @@
-# Recomendaciones — Estrategia de pruebas
-
-## Pruebas unitarias
-
-- **`*ServiceTest`** — prueba la lógica de negocio con Mockito, sin tocar AWS.
-- **`*HandlerTest`** — prueba el `RequestHandler` completo con un `Context` simulado (Mockito) y un evento de ejemplo.
-
-## Comandos
+# Recomendaciones — Pruebas
 
 ```bash
-mvn test -q
-mvn package -q      # genera el jar desplegable (target/*.jar)
+mvn clean verify
 ```
 
-## Prueba local del handler (opcional, con AWS SAM CLI)
-
-```bash
-sam local invoke -t template.yaml --event events/ejemplo.json
-```
+Las pruebas unitarias cubren el cálculo de afinidades y el consumo de un mensaje JSON. Para ejecutar el worker contra RabbitMQ y PostgreSQL locales, inicia `docker compose up --build` desde la raíz.

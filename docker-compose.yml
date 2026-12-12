@@ -1,153 +1,161 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: streamverse
+      POSTGRES_USER: streamverse
+      POSTGRES_PASSWORD: streamverse
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamverse -d streamverse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
-  # ---------- Caché (patrón Cache-Aside, ver entrega/c4/C4-2-Contenedores.png) ----------
   redis:
     image: redis:7-alpine
-    networks:
-      - streamverse-net
-    volumes:
-      - redis-data:/data
-    deploy:
-      replicas: 1
-      # Redis guarda estado en un volumen local al nodo: lo fijamos al manager
-      # para que el volumen no "se pierda" si Swarm reprograma el contenedor
-      # en otro nodo (gotcha típico de volúmenes locales en Swarm).
-      placement:
-        constraints: [node.role == manager]
-      restart_policy:
-        condition: on-failure
+    ports:
+      - "6379:6379"
 
-  # ---------- Microservicios Spring Boot (equivalente local/Swarm de ECS Fargate) ----------
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: streamverse
+      RABBITMQ_DEFAULT_PASS: streamverse
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   usuarios:
     build: ./ms/usuarios
-    image: ${REGISTRY:-streamverse}/usuarios-svc:${TAG:-latest}
     environment:
-      - PORT=8080
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamverse
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: streamverse
+      SPRING_DATASOURCE_PASSWORD: streamverse
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      DB_SCHEMA: usuarios
     ports:
       - "8081:8080"
-    networks:
-      - streamverse-net
-    deploy:
-      replicas: 2
-      resources:
-        limits:
-          cpus: "0.50"
-          memory: 512M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 120s
-      update_config:
-        parallelism: 1
-        delay: 10s
-        order: start-first
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   catalogo:
     build: ./ms/catalogo
-    image: ${REGISTRY:-streamverse}/catalogo-svc:${TAG:-latest}
     environment:
-      - PORT=8080
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamverse
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: streamverse
+      SPRING_DATASOURCE_PASSWORD: streamverse
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      DB_SCHEMA: catalogo
     ports:
       - "8082:8080"
-    networks:
-      - streamverse-net
-    deploy:
-      replicas: 2
-      resources:
-        limits:
-          cpus: "0.50"
-          memory: 512M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 120s
-      update_config:
-        parallelism: 1
-        delay: 10s
-        order: start-first
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   reproduccion:
     build: ./ms/reproduccion
-    image: ${REGISTRY:-streamverse}/reproduccion-svc:${TAG:-latest}
     environment:
-      - PORT=8080
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamverse
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: streamverse
+      SPRING_DATASOURCE_PASSWORD: streamverse
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      DB_SCHEMA: reproduccion
+      RABBITMQ_URL: amqp://streamverse:streamverse@rabbitmq:5672
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     ports:
       - "8083:8080"
     depends_on:
-      - redis
-    networks:
-      - streamverse-net
-    deploy:
-      # El servicio más crítico del caso (ver GUIA_PasoAPaso_StreamVerse.md):
-      # arranca con más réplicas porque es el que absorbe los picos de estreno.
-      # Este es el servicio que se usa para la demo de escalado (IE8):
-      #   docker service scale streamverse_reproduccion=5
-      replicas: 3
-      resources:
-        limits:
-          cpus: "0.75"
-          memory: 512M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 120s
-      update_config:
-        parallelism: 1
-        delay: 10s
-        order: start-first
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   suscripciones:
     build: ./ms/suscripciones
-    image: ${REGISTRY:-streamverse}/suscripciones-svc:${TAG:-latest}
     environment:
-      - PORT=8080
-      - AWS_REGION=${AWS_REGION:-us-east-1}
-      - SQS_QUEUE_URL=${SQS_QUEUE_URL:-}
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamverse
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: streamverse
+      SPRING_DATASOURCE_PASSWORD: streamverse
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      DB_SCHEMA: suscripciones
+      RABBITMQ_URL: amqp://streamverse:streamverse@rabbitmq:5672
     ports:
       - "8084:8080"
-    networks:
-      - streamverse-net
-    deploy:
-      replicas: 2
-      resources:
-        limits:
-          cpus: "0.50"
-          memory: 512M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 120s
-      update_config:
-        parallelism: 1
-        delay: 10s
-        order: start-first
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
-networks:
-  # Sin fijar el driver a propósito en el nivel de servicio: con el daemon
-  # en modo Swarm (después de `docker swarm init`), tanto `docker compose up`
-  # como `docker stack deploy` crean esta red como overlay automáticamente.
-  # Ver infra/README.md para el detalle de por qué esto es seguro.
-  streamverse-net:
-    driver: overlay
-    attachable: true
+  recomendaciones:
+    build: ./ms/recomendaciones
+    environment:
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamverse
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: streamverse
+      SPRING_DATASOURCE_PASSWORD: streamverse
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      DB_SCHEMA: recomendaciones
+      RABBITMQ_URL: amqp://streamverse:streamverse@rabbitmq:5672
+    ports:
+      - "8085:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notificaciones:
+    build: ./ms/notificaciones
+    environment:
+      PORT: 8080
+      RABBITMQ_URL: amqp://streamverse:streamverse@rabbitmq:5672
+    ports:
+      - "8086:8080"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  analitica:
+    build: ./ms/analitica
+    environment:
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamverse
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: streamverse
+      SPRING_DATASOURCE_PASSWORD: streamverse
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      DB_SCHEMA: analitica
+      RABBITMQ_URL: amqp://streamverse:streamverse@rabbitmq:5672
+    ports:
+      - "8087:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
 volumes:
-  redis-data:
+  postgres-data:

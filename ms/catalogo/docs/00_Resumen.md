@@ -21,8 +21,8 @@ Catalogo es el único servicio que conoce los metadatos de cada título (nombre,
 | Framework | Spring Boot 3.3 |
 | Lenguaje | Java 21 |
 | Build | Maven |
-| Persistencia (local/skeleton) | Spring Data JPA + H2 (in-memory) |
-| Persistencia (AWS, ver Infra-AWS.png) | Aurora Serverless (SQL), muchas lecturas |
+| Persistencia local | PostgreSQL en Docker Compose; H2 al ejecutar `mvn spring-boot:run` |
+| Persistencia Railway | PostgreSQL, esquema `catalogo` |
 | Validación | Bean Validation (`jakarta.validation`) |
 | API/Docs | springdoc-openapi — Swagger UI + OpenAPI yaml + ReDoc |
 | Calidad | JaCoCo (cobertura de pruebas) |

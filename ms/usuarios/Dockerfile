@@ -27,10 +27,10 @@ USER appuser
 EXPOSE 8080
 
 # JAVA_OPTS permite ajustar memoria sin reconstruir la imagen (útil al
-# definir límites de recursos en Docker Swarm).
+# definir límites de recursos en Railway).
 ENV JAVA_OPTS=""
 
-# Verifica que el servidor HTTP responde; Swarm reinicia el contenedor si
+# Verifica que el servidor HTTP responde; el runtime reinicia el contenedor si
 # falla varias veces seguidas (restart_policy del compose).
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
     CMD wget -q --spider http://localhost:8080/ || exit 1

@@ -36,12 +36,16 @@ docker compose up --build
 PORT=9090 docker compose up --build   # cambiar puerto host
 ```
 
-## Despliegue en AWS (ver entrega/infraestructura/Infra-AWS.png)
+## Despliegue en Railway
 
-En producción este servicio corre en **ECS Fargate**, se descubre vía **Cloud Map** (Service Registry), y persiste en **Aurora Serverless (SQL)** en vez de H2. El API Gateway enruta las peticiones autenticadas (Cognito/JWT) hacia este servicio.
+Configura un servicio Railway con root directory `ms/usuarios` y el Dockerfile del módulo. Enlázalo a PostgreSQL y asigna `DB_SCHEMA=usuarios`, `SPRING_JPA_HIBERNATE_DDL_AUTO=update` y las variables estándar `SPRING_DATASOURCE_*`. La guía de configuración de variables está en `infra/README.md`.
+
+El servicio expone `/health`; configura esa ruta como health check. Para autenticación JWT/OIDC se debe configurar un proveedor de identidad externo.
 
 ## Variables de entorno
 
 | Variable | Defecto | Descripción |
 |----------|---------|-------------|
-| `PORT` | `8080` | Puerto del servidor y mapeo del contenedor |
+| `PORT` | `8080` | Puerto del servidor |
+| `SPRING_DATASOURCE_URL` | H2 en memoria | URL JDBC; en Railway se conecta a PostgreSQL |
+| `DB_SCHEMA` | `usuarios` | Esquema aislado del servicio |

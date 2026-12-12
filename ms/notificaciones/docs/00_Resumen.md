@@ -1,26 +1,18 @@
-# Notificaciones — Resumen del microservicio (AWS Lambda)
+# Notificaciones — Resumen del microservicio
 
 ## Propósito
 
-Envía notificaciones de correo y push ante estrenos y cambios de estado de suscripción (RF-07).
-
-## Contexto
-
-- **Caso**: StreamVerse (Plataforma de streaming de video y música por suscripción)
-- **Microservicio**: notificaciones
-- **Tipo**: Función AWS Lambda (serverless, carga intermitente, escala a cero)
-
-## Responsabilidad única (SRP)
-
-Notificaciones es el único servicio que sabe cómo redactar y despachar un aviso al usuario. Es stateless y reutilizable: cualquier evento de dominio nuevo (por ejemplo, una futura 'lista de espera agotada') puede notificarse agregando un tipo de evento aquí, sin tocar a quien lo publica.
+Procesa eventos de suscripción y solicita el envío de alertas de cuenta (RF-07).
 
 ## Stack tecnológico
 
 | Componente | Tecnología |
 |---|---|
-| Runtime | AWS Lambda (Java 21) |
-| Build | Maven + maven-shade-plugin (fat jar) |
-| Disparador | Amazon EventBridge (fan-out desde `ms-reproduccion` / `ms-suscripciones` / `ms-catalogo`) |
-| Serialización | Jackson (JSON) |
-| Infraestructura como código | AWS SAM (`template.yaml`) |
-| Contenedores (alternativa) | Docker con imagen base `public.ecr.aws/lambda/java:21` |
+| Runtime | Spring Boot 3 / Java 21 |
+| Ejecución | Worker Docker desplegado en Railway |
+| Mensajería | RabbitMQ, routing key `suscripciones.#` |
+| Persistencia | Sin base de datos propia |
+| Envío | Adaptador de log de referencia; proveedor de correo/push externo por integrar |
+| Build | Maven |
+
+La cola es durable, cuenta con una DLQ y se suscribe solo a eventos de suscripciones.

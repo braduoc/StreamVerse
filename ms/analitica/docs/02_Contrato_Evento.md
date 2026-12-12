@@ -1,32 +1,16 @@
-# Analitica — Contrato del evento
+# Analitica — Contrato de evento
 
-## Evento de entrada (desde EventBridge)
-
-```json
-{
-  "detail-type": "ProgresoReproduccion",
-  "source": "streamverse.reproduccion",
-  "detail": {
-    "usuarioId": 1,
-    "contenidoId": 10,
-    "genero": "Drama",
-    "estado": "en_progreso",
-    "progresoSegundos": 30
-  }
-}
-```
-
-## Resultado de la invocación (uso interno / pruebas)
+Consume mensajes JSON publicados por `ms-reproduccion` en RabbitMQ, routing key `reproduccion.progreso`.
 
 ```json
 {
-  "status": "ok",
+  "usuarioId": 1,
   "contenidoId": 10,
-  "totalEventosContenido": 1
+  "genero": "Drama",
+  "estado": "en_progreso",
+  "progresoSegundos": 30,
+  "timestamp": "2026-12-11T20:00:00Z"
 }
 ```
 
-## Notas
-
-- En producción, EventBridge invoca la función de forma **asíncrona**; el valor de retorno no es consumido por nadie, pero se mantiene para poder probar la función de forma aislada (unit test / invocación manual con `sam local invoke`).
-- Los errores deben lanzar una excepción para que EventBridge/Lambda apliquen la política de reintentos configurada (no se deben "tragar" errores silenciosamente).
+`usuarioId` y `contenidoId` son obligatorios. `timestamp` se completa al procesar si no viene informado. Los mensajes que fallen después de tres intentos quedan en `streamverse.analitica.reproduccion.dlq`.
